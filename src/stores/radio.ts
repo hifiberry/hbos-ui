@@ -62,6 +62,23 @@ interface RadioBrowserServer {
   name: string
 }
 
+/**
+ * Whether a station URL points to an M3U or PLS playlist rather than to the
+ * stream itself. Players are handed the stream, so a playlist is resolved
+ * first. HLS (`.m3u8`) is a stream format the players read directly.
+ *
+ * @param url - The station URL.
+ */
+export function isPlaylistUrl(url: string): boolean {
+  let path = url
+  try {
+    path = new URL(url).pathname
+  } catch {
+    path = url.split(/[?#]/)[0]
+  }
+  return /\.(m3u|pls)$/i.test(path)
+}
+
 export const useRadioStore = defineStore('radio', () => {
   /**
    * Define a `Record` using a `string` as the key and a `RadioFavorite` as the value.
@@ -79,15 +96,15 @@ export const useRadioStore = defineStore('radio', () => {
   const radioBrowserBaseUrl = ref('https://de1.api.radio-browser.info')
 
   /**
-   * Helper function to parse M3U playlist and extract the actual stream URL.
-   * This function uses the `audiocontrol` API as a backend for
+   * Helper function to parse an M3U or PLS playlist and extract the actual
+   * stream URL. This function uses the `audiocontrol` API as a backend for
    * getting the stream URL.
    *
    * If the parsing fails at any point,
-   * the function will jsut return the original `m3uUrl` string.
-   * This is done to attemt a direct playback.
+   * the function will just return the original `m3uUrl` string.
+   * This is done to attempt a direct playback.
    *
-   * @param m3uUrl - A string containing the url to the M3U playlist
+   * @param m3uUrl - A string containing the url to the M3U or PLS playlist
    * @returns the stream URL.
    */
   const parseM3U = async (m3uUrl: string): Promise<string> => {
@@ -108,7 +125,7 @@ export const useRadioStore = defineStore('radio', () => {
         },
         body: JSON.stringify({
           url: m3uUrl,
-          timeout: 30
+          timeout_seconds: 30
         })
       })
 
@@ -226,6 +243,7 @@ export const useRadioStore = defineStore('radio', () => {
         stationuuid: string;
         name: string;
         url: string;
+        url_resolved?: string;
         favicon?: string;
         homepage?: string;
         tags?: string;
@@ -237,7 +255,8 @@ export const useRadioStore = defineStore('radio', () => {
       }) => ({
         id: station.stationuuid,
         name: station.name,
-        url: station.url,
+        /* `url` may be a playlist; radio-browser resolves it to the stream. */
+        url: station.url_resolved || station.url,
         image: station.favicon || '',
         homepage: station.homepage || '',
         tags: station.tags || '',
@@ -360,10 +379,10 @@ export const useRadioStore = defineStore('radio', () => {
       console.log('Playing radio station:', stationName, 'on player:', radioPlayerName)
       console.log('Original station URL:', station.url)
 
-      /* Check if the URL is an M3U playlist and parse it if needed */
+      /* Check if the URL is an M3U or PLS playlist and parse it if needed */
       let finalUrl = station.url
-      if (station.url.toLowerCase().endsWith('.m3u')) {
-        console.log('Detected M3U playlist, parsing to extract stream URL...')
+      if (isPlaylistUrl(station.url)) {
+        console.log('Detected playlist, parsing to extract stream URL...')
         finalUrl = await parseM3U(station.url)
       }
 

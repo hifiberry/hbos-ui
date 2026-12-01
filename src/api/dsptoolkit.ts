@@ -244,6 +244,8 @@ export interface DSPProfile {
    * contributed by users; HiFiBerry's own profiles leave it out.
    */
   author?: string
+  /** Optional link to the author, from `<metadata type="authorURL">`. */
+  authorURL?: string
   _system: {
     profileName: string
     profileVersion: string

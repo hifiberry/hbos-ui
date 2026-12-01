@@ -96,7 +96,16 @@
                         <span v-if="profile.isInstalled" class="installed-badge">Installed</span>
                       </div>
                       <div v-if="contributedBy(profile)" class="profile-author">
-                        Community profile by {{ contributedBy(profile) }}, not made by HiFiBerry
+                        Community profile by
+                        <a
+                          v-if="authorUrl(profile)"
+                          :href="authorUrl(profile)!"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          @click.stop
+                        >{{ contributedBy(profile) }}</a>
+                        <template v-else>{{ contributedBy(profile) }}</template>,
+                        not made by HiFiBerry
                       </div>
                     </div>
                   </div>
@@ -197,6 +206,21 @@ function contributedBy(profile: { author?: string }): string | null {
   return author
 }
 
+// Optional link to the author (<metadata type="authorURL">). Only http(s)
+// links are shown: a profile can be uploaded by anyone, so its metadata must
+// not be able to put a javascript: or other scheme into the page.
+function authorUrl(profile: { author?: string; authorURL?: string }): string | null {
+  if (!contributedBy(profile)) return null
+  const raw = profile.authorURL?.trim()
+  if (!raw) return null
+  try {
+    const url = new URL(raw)
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : null
+  } catch {
+    return null
+  }
+}
+
 const profilesList = computed(() => {
   if (!profilesMetadata.value?.profiles) return []
 
@@ -242,7 +266,7 @@ const deployModalMessage = computed(() => {
 
   const author = contributedBy(selectedProfileForDeploy.value)
   const authorNote = author
-    ? `\nThis profile was contributed by ${author}. HiFiBerry did not make it and does not support it.\n`
+    ? `\nThis profile was contributed by ${author}${authorUrl(selectedProfileForDeploy.value) ? ` (${authorUrl(selectedProfileForDeploy.value)})` : ''}. HiFiBerry did not make it and does not support it.\n`
     : ''
 
   return `Are you sure you want to deploy "${selectedProfileForDeploy.value.profileName}" (v${selectedProfileForDeploy.value.profileVersion}) to your DSP?
@@ -674,6 +698,11 @@ onMounted(() => {
       margin-top: 0.35rem;
       font-size: 0.8rem;
       color: #6c757d;
+
+      a {
+        color: inherit;
+        text-decoration: underline;
+      }
     }
 
     .installed-badge {

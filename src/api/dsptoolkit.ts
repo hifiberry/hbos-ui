@@ -239,6 +239,11 @@ export interface DSPProfile {
   programID: string
   modelName: string
   checksum: string
+  /**
+   * Who made the profile, from `<metadata type="author">`. Set on profiles
+   * contributed by users; HiFiBerry's own profiles leave it out.
+   */
+  author?: string
   _system: {
     profileName: string
     profileVersion: string

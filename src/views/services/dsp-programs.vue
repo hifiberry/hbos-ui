@@ -95,6 +95,9 @@
                         </span>
                         <span v-if="profile.isInstalled" class="installed-badge">Installed</span>
                       </div>
+                      <div v-if="contributedBy(profile)" class="profile-author">
+                        Community profile by {{ contributedBy(profile) }}, not made by HiFiBerry
+                      </div>
                     </div>
                   </div>
                   <div class="profile-actions">
@@ -186,6 +189,14 @@ const soundcardDisplayName = computed(() => dspHardwareLabel(soundcard.value))
 
 const detectedModelName = computed(() => dspModelForCard(soundcard.value))
 
+// A profile names its author only when a user contributed it; HiFiBerry's
+// own profiles carry no author (or name HiFiBerry).
+function contributedBy(profile: { author?: string }): string | null {
+  const author = profile.author?.trim()
+  if (!author || author.toLowerCase() === 'hifiberry') return null
+  return author
+}
+
 const profilesList = computed(() => {
   if (!profilesMetadata.value?.profiles) return []
 
@@ -229,8 +240,13 @@ const deployModalMessage = computed(() => {
 
   if (!selectedProfileForDeploy.value) return ''
 
-  return `Are you sure you want to deploy "${selectedProfileForDeploy.value.profileName}" (v${selectedProfileForDeploy.value.profileVersion}) to your DSP?
+  const author = contributedBy(selectedProfileForDeploy.value)
+  const authorNote = author
+    ? `\nThis profile was contributed by ${author}. HiFiBerry did not make it and does not support it.\n`
+    : ''
 
+  return `Are you sure you want to deploy "${selectedProfileForDeploy.value.profileName}" (v${selectedProfileForDeploy.value.profileVersion}) to your DSP?
+${authorNote}
 This will:
 • Write the profile to DSP EEPROM memory
 • Update the cached profile on the system
@@ -652,6 +668,12 @@ onMounted(() => {
       color: #2fb344;
       background-color: #d1e7dd;
       border-radius: 4px;
+    }
+
+    .profile-author {
+      margin-top: 0.35rem;
+      font-size: 0.8rem;
+      color: #6c757d;
     }
 
     .installed-badge {

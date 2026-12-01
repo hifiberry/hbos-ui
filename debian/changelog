@@ -1,3 +1,25 @@
+hifiberry-webui (0.31.0) stable; urgency=medium
+
+  * Audio Server page: a Settings tile, the card latency with the board's
+    recommended values and warnings below them, and a page that stays
+    usable while aas restarts or does not answer.
+  * AES67 is listed with the players as "AES67 (aas)": the switch turns the
+    input on or off and the settings hold the stream and latency. The card
+    says why it cannot be used under PipeWire or without a wired network.
+    The old PipeWire AES67 extension is hidden from the 3rd party players.
+  * Sound: the volume limit works under aas too, through aas's own limit,
+    and says that DSD and bit-perfect playback are not possible while a
+    limit is set.
+  * Library: podcasts, found through the Apple Podcasts directory or added
+    by their RSS feed, played on the radio player.
+  * Now playing: the cover is bounded by the screen height on short
+    screens, so title, controls and volume stay visible.
+  * DSP programs: profiles contributed by users show their author, with an
+    optional link, and the deploy dialog says HiFiBerry did not make them.
+  * Plainer texts on the Audio Server page and the AES67 card.
+
+ -- HiFiBerry <support@hifiberry.com>  Tue, 01 Dec 2026 09:45:00 +0000
+
 hifiberry-webui (0.30.0) stable; urgency=medium
 
   * A device with more than one Bluetooth adapter, such as the built-in one

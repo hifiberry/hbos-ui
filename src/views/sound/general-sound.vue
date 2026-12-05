@@ -178,6 +178,7 @@ import { getPlugins, setPluginParams, getMatrix, putMatrix, getOutput, setOutput
 import { modeToMatrix, matrixToMode } from '@/helpers/aas_matrix'
 import { findBalancePlugin } from '@/helpers/aas_balance'
 import { getLgSoundSync, setLgSoundSync, type LgSoundSyncStatus } from '@/api/dsptoolkit'
+import { useToastStore } from '@/stores/toast'
 
 const audioServer = useAudioServerStore()
 const isAas = computed(() => audioServer.isAas)
@@ -532,8 +533,8 @@ async function onBalanceChange(newVal: number) {
   console.log('=== onBalanceChange END ===')
 }
 
-// LG Sound Sync, null until the DSP toolkit has answered
 const lgSoundSync = ref<LgSoundSyncStatus | null>(null)
+const toastStore = useToastStore()
 
 onMounted(async () => {
   try {
@@ -550,8 +551,11 @@ async function onLgSoundSyncChange(enabled: boolean) {
   try {
     lgSoundSync.value = await setLgSoundSync(enabled)
   } catch (e) {
-    console.error('Failed to switch LG Sound Sync:', e)
     lgSoundSync.value = previous
+    const promptCancelled = e instanceof Error && e.message === 'Authentication required'
+    if (promptCancelled) return
+    console.error('Failed to switch LG Sound Sync:', e)
+    toastStore.showErrorToast('Failed to switch LG Sound Sync.')
   }
 }
 

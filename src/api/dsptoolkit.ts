@@ -817,6 +817,24 @@ export async function clearSpeakerPreset(): Promise<SpeakerPresetClearResponse> 
   })
 }
 
+// LG Sound Sync API
+export interface LgSoundSyncStatus {
+  enabled: boolean
+  supported: boolean
+}
+
+export async function getLgSoundSync(): Promise<LgSoundSyncStatus> {
+  return apiRequest<LgSoundSyncStatus>('/lgsoundsync')
+}
+
+export async function setLgSoundSync(enabled: boolean): Promise<LgSoundSyncStatus> {
+  // The write can stop at the password prompt, which takes longer than apiRequest waits
+  return longApiRequest<LgSoundSyncStatus>('/lgsoundsync', {
+    method: 'POST',
+    body: JSON.stringify({ enabled })
+  })
+}
+
 // DSP Toolkit Status Check
 export type DSPToolkitStatus = 'yes' | 'no' | 'backend_error'
 

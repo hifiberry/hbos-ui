@@ -143,6 +143,21 @@
           </div>
           <p v-if="isAas && modeNote" class="aas-note">{{ modeNote }}</p>
         </div>
+
+        <div v-if="lgSoundSync?.supported" class="setting-item">
+          <div class="setting-header">
+            <div class="setting-label">
+              <Icon icon="tabler/volume" class="setting-icon" />
+              <div class="setting-title">
+                <h3>LG Sound Sync</h3>
+                <span class="muted">TV remote controls the volume (optical input)</span>
+              </div>
+            </div>
+            <div class="setting-control">
+              <ToggleSwitch :model-value="lgSoundSync.enabled" @update:model-value="onLgSoundSyncChange" />
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   </PageContent>
@@ -152,6 +167,7 @@
 import Icon from '@/components/Icon.vue'
 import PageContent from '@/components/PageContent.vue'
 import ProgressSlider from '@/components/ProgressSlider.vue'
+import ToggleSwitch from '@/components/ToggleSwitch.vue'
 import { ref, computed, onMounted } from 'vue'
 import { getSpeakerEQCrossbar, setSpeakerEQCrossbarMatrix, getSpeakerEQMasterGain, setSpeakerEQMasterGain } from '@/api/pipewire'
 import { getSystemInfo, type SystemInfo } from '@/api/system'
@@ -161,6 +177,7 @@ import { useAudioServerStore } from '@/stores/audio-server'
 import { getPlugins, setPluginParams, getMatrix, putMatrix, getOutput, setOutputLimit, isAasError, type AasPlugin } from '@/api/aas'
 import { modeToMatrix, matrixToMode } from '@/helpers/aas_matrix'
 import { findBalancePlugin } from '@/helpers/aas_balance'
+import { getLgSoundSync, setLgSoundSync, type LgSoundSyncStatus } from '@/api/dsptoolkit'
 
 const audioServer = useAudioServerStore()
 const isAas = computed(() => audioServer.isAas)
@@ -513,6 +530,29 @@ async function onBalanceChange(newVal: number) {
     balanceAvailable.value = false
   }
   console.log('=== onBalanceChange END ===')
+}
+
+// LG Sound Sync, null until the DSP toolkit has answered
+const lgSoundSync = ref<LgSoundSyncStatus | null>(null)
+
+onMounted(async () => {
+  try {
+    lgSoundSync.value = await getLgSoundSync()
+  } catch (e) {
+    // No DSP board, or a DSP toolkit without this setting
+    console.warn('LG Sound Sync not available:', e)
+  }
+})
+
+async function onLgSoundSyncChange(enabled: boolean) {
+  const previous = lgSoundSync.value!
+  lgSoundSync.value = { ...previous, enabled }
+  try {
+    lgSoundSync.value = await setLgSoundSync(enabled)
+  } catch (e) {
+    console.error('Failed to switch LG Sound Sync:', e)
+    lgSoundSync.value = previous
+  }
 }
 
 // Initialize from default sink volume and balance

@@ -72,7 +72,7 @@
               data-test="aes67-stream"
               @change="selectStream"
             >
-              <option v-if="aes67.stream === null" value="" disabled>No stream selected</option>
+              <option value="">No stream selected</option>
               <option v-if="unannouncedStream" :value="unannouncedStream">
                 {{ unannouncedStream }} (currently unavailable)
               </option>
@@ -302,8 +302,8 @@ const change = async (patch: Aes67Patch) => {
 }
 
 const selectStream = (event: Event) => {
-  const stream = (event.target as HTMLSelectElement).value
-  if (stream && stream !== aes67.value?.stream) void change({ stream })
+  const stream = (event.target as HTMLSelectElement).value || null
+  if (stream !== aes67.value?.stream) void change({ stream })
 }
 
 const setLatency = () => {

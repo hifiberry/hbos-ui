@@ -288,7 +288,7 @@ describe('AES67 player card', () => {
       { name: 'b', selectable: false },
     ])
     const wrapper = await mountCard()
-    expect(options(wrapper).map((o) => o.text())).toEqual(['a'])
+    expect(options(wrapper).map((o) => o.text())).toEqual(['No stream selected', 'a'])
   })
 
   it('says when no stream is chosen', async () => {
@@ -320,6 +320,36 @@ describe('AES67 player card', () => {
     await flushPromises()
     expect(m.setAes67Input).toHaveBeenCalledTimes(1)
     expect(m.setAes67Input).toHaveBeenCalledWith({ stream: 'a' })
+  })
+
+  it.each(['a', 'gone'])('clears selection %s without disabling the input', async (stream) => {
+    m.getAes67.mockResolvedValue(input({ stream, receiving: true }))
+    m.getAes67Streams.mockResolvedValue([{ name: 'a', selectable: true }])
+    const wrapper = await mountCard()
+    m.getAes67.mockResolvedValue(input())
+
+    await wrapper.find('[data-test="aes67-stream"]').setValue('')
+    await flushPromises()
+
+    expect(m.setAes67Input).toHaveBeenCalledExactlyOnceWith({ stream: null })
+    expect((wrapper.find('[data-test="aes67-stream"]').element as HTMLSelectElement).value).toBe('')
+    expect((toggle(wrapper).element as HTMLInputElement).checked).toBe(true)
+    expect(wrapper.find('[data-test="aes67-status"]').text()).toBe('inactive')
+  })
+
+  it('restores the previous selection when clearing it is refused', async () => {
+    m.getAes67.mockResolvedValue(input({ stream: 'a' }))
+    m.getAes67Streams.mockResolvedValue([{ name: 'a', selectable: true }])
+    m.setAes67Input.mockResolvedValue({ error: 'HTTP 500', message: 'busy' })
+    const errorToast = vi.spyOn(useToastStore(), 'showErrorToast')
+    const wrapper = await mountCard()
+
+    await wrapper.find('[data-test="aes67-stream"]').setValue('')
+    await flushPromises()
+
+    expect(m.setAes67Input).toHaveBeenCalledExactlyOnceWith({ stream: null })
+    expect(errorToast).toHaveBeenCalledWith(expect.stringContaining('busy'))
+    expect((wrapper.find('[data-test="aes67-stream"]').element as HTMLSelectElement).value).toBe('a')
   })
 
   it('sets the AES67 latency', async () => {

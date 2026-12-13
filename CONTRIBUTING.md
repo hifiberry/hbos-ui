@@ -17,6 +17,13 @@ technologies is required:
 3. Install packages: `cd hbos-ui && npm install`
 4. Start dev-server: `npm run dev`
 
+### Project setup with container
+1. Install docker or podman
+2. Clone repository: `git clone https://github.com/hifiberry/hbos-ui.git && cd hbos-ui`
+3. Configure the backend's ip address in the new file: `cp vite.config.dev-server.ts.sample vite.config.dev-server.ts`
+4. Build the container and start it: `docker compose up --build`
+5. Open `http://localhost:5173`
+
 ### Connect with backend
 To connect the *HBOS-UI* dev server with a backend (most likely an RPi),
 use the `vite.config.dev-server.ts`. In there, you will need to configure

@@ -1,0 +1,33 @@
+# Development environment for hbos-ui.
+#
+# Everything runs inside the container: Node.js, npm and the dependencies never
+# touch the host system. The host only needs Podman or Docker with Compose.
+#
+#   podman compose up --build     # or: docker compose up --build
+#
+# Then open http://localhost:5173.
+#
+# The dev server proxies /api requests to the device configured in
+# vite.config.dev-server.ts. Create that file from
+# vite.config.dev-server.ts.sample if it does not exist yet.
+
+services:
+  dev:
+    build:
+      context: .
+      dockerfile: Containerfile
+    image: hbos-ui-dev:local
+    container_name: hbos-ui-dev
+
+    ports:
+      - "5173:5173"
+
+    volumes:
+      - .:/app:Z
+      - node_modules:/app/node_modules
+
+    environment:
+      - NO_UPDATE_NOTIFIER=1
+
+volumes:
+  node_modules:

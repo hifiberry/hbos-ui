@@ -1,3 +1,16 @@
+hifiberry-webui (0.32.0) stable; urgency=medium
+
+  * Sound: a switch for LG Sound Sync, which lets the TV remote control the
+    volume over the optical input. It is shown only when the DSP board and
+    its profile support it. Contributed by kulek1.
+  * AES67: the selected input stream can be cleared again with "No stream
+    selected", also when the stream is no longer announced. Contributed by
+    hornej.
+  * Breaks hifiberry-dsp older than 1.5.10, which would ask for a password
+    when the sound settings are opened.
+
+ -- HiFiBerry <support@hifiberry.com>  Sun, 20 Dec 2026 07:18:16 +0000
+
 hifiberry-webui (0.31.1) stable; urgency=medium
 
   * Radio: stations found in the search are stored with their stream

@@ -46,11 +46,13 @@
       <VuMeter />
     </div>
 
-    <div class="sidebar-logo">
-      <img :src="logoUrl" alt="Logo" />
-    </div>
-    <div class="sidebar-logo-small">
-      <img :src="logoSmallUrl" alt="Logo" />
+    <div class="sidebar-footer">
+      <div class="sidebar-logo">
+        <img :src="logoUrl" alt="Logo" />
+      </div>
+      <div class="sidebar-logo-small">
+        <img :src="logoSmallUrl" alt="Logo" />
+      </div>
     </div>
 
   </aside>
@@ -236,11 +238,14 @@ const routes = computed(() => {
   left: 0;
   bottom: 0;
   top: 0;
-  padding: 80px 12px 0;
+  padding: 80px 0 0;
+  display: flex;
+  flex-direction: column;
   transition: all 0.2s linear;
   z-index: 5;
 
   @include media-down(lg) {
+    display: block;
     top: auto;
     background-color: var(--background-body);
     width: 100% !important;
@@ -274,11 +279,15 @@ const routes = computed(() => {
   }
 
   .nav {
-    padding: 20px 0;
+    flex: 1;
+    min-height: 0;
+    padding: 20px 12px;
     overflow-y: auto;
     overflow-x: hidden;
+    scrollbar-width: thin;
 
     @include media-down(lg) {
+      flex: none;
       padding: 0;
       overflow: visible;
       display: flex;
@@ -362,6 +371,7 @@ const routes = computed(() => {
       border-radius: 5px;
       display: flex;
       align-items: center;
+      overflow: hidden;
       cursor: pointer;
       gap: 2px;
       color: var(--color-sidebar);
@@ -508,6 +518,17 @@ const routes = computed(() => {
   }
 }
 
+.sidebar-footer {
+  position: relative;
+  flex-shrink: 0;
+  height: 72px;
+  overflow: hidden;
+
+  @include media-down(lg) {
+    display: none;
+  }
+}
+
 .sidebar-logo {
   position: absolute;
   bottom: 20px;
@@ -532,10 +553,6 @@ const routes = computed(() => {
     opacity: 1;
     transform: translateY(0);
     pointer-events: auto;
-  }
-
-  @include media-down(lg) {
-    display: none !important;
   }
 }
 
@@ -562,10 +579,6 @@ const routes = computed(() => {
     opacity: 0;
     pointer-events: none;
     transform: translateY(5px);
-  }
-
-  @include media-down(lg) {
-    display: none !important;
   }
 }
 </style>

@@ -1,5 +1,5 @@
 <template>
-  <PageContent title="Speaker Presets">
+  <PageContent title="Speaker Presets" :backrouterLink="{ name: 'sound' }">
     <p class="intro">
       A speaker preset configures all four amplifier channels for one
       loudspeaker &mdash; crossover, driver equalisation, routing and levels.

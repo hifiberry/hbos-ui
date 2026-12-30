@@ -278,6 +278,10 @@ const routes = computed(() => {
     }
   }
 
+  &:not(:hover) .nav {
+    scrollbar-width: none;
+  }
+
   .nav {
     flex: 1;
     min-height: 0;
@@ -285,6 +289,7 @@ const routes = computed(() => {
     overflow-y: auto;
     overflow-x: hidden;
     scrollbar-width: thin;
+    scrollbar-color: var(--color-body-secondary) transparent;
 
     @include media-down(lg) {
       flex: none;

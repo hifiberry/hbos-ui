@@ -144,6 +144,27 @@ describe('installing with the RAM overlay on', () => {
     wrapper.unmount()
   })
 
+  it('does not show the last job while the new one is requested', async () => {
+    const done = {
+      id: 'r1', package: null, action: 'refresh', phase: 'done', percent: 100,
+      exit_code: 0, error: null, started_at: 0, finished_at: 1, log: [],
+    }
+    answers['POST /extensions/refresh'] = { status: 202, body: { data: { job: done } } }
+    answers['GET /extensions/jobs/r1'] = { status: 200, body: { data: { job: done, reboot_required: false } } }
+    const wrapper = await open()
+    await wrapper.find('[data-dialog="Restart twice?"] [data-test="cancel"]').trigger('click')
+    await wrapper.find('.extensions-refresh-btn').trigger('click')
+    await flushPromises()
+
+    const answer = apiFetch.getMockImplementation()!
+    apiFetch.mockImplementation((url: string, init?: RequestInit) =>
+      String(url).endsWith('/install') ? new Promise(() => {}) : answer(url, init))
+    await wrapper.find('[data-test="action"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.extensions-phase').text()).toBe('Starting')
+    wrapper.unmount()
+  })
+
   it('repeats the request with the permission and follows the job', async () => {
     const wrapper = await open()
     const job = {

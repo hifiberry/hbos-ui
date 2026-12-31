@@ -132,15 +132,20 @@ export function useInstallJob(options: { intervalMs?: number } = {}) {
     }
   }
 
-  /** withRestart: the device restarts for this job. */
-  function track(jobId: string, withRestart = false) {
+  /** Forget the last job, so that a new one does not start out as "Done". */
+  function reset() {
     stop()
-    restarts = withRestart
-    currentId.value = jobId
     job.value = null
     rebootRequired.value = false
     error.value = null
     consecutiveFailures = 0
+  }
+
+  /** withRestart: the device restarts for this job. */
+  function track(jobId: string, withRestart = false) {
+    reset()
+    restarts = withRestart
+    currentId.value = jobId
     void poll(jobId)
   }
 
@@ -156,6 +161,7 @@ export function useInstallJob(options: { intervalMs?: number } = {}) {
     isFailed,
     rebootRequired,
     error,
+    reset,
     track,
     stop,
   }

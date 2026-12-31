@@ -108,6 +108,7 @@ async function start(pkg: string, run: typeof installExtension, allowRestart = f
   dialogOpen.value = true
   showLog.value = false
   restarts.value = allowRestart
+  job.reset()
   try {
     const response = await run(pkg, allowRestart)
     job.track(response.data.job.id, allowRestart)
@@ -221,7 +222,7 @@ onMounted(async () => {
           The device restarts now and once more at the end. Keep it powered on. This page
           continues by itself.
         </p>
-        <p v-else-if="restarts" class="extensions-note">
+        <p v-else-if="restarts && (job.isDone.value || job.isFailed.value)" class="extensions-note">
           The device restarts once more now and is back in about a minute.
         </p>
         <p v-else-if="job.isDone.value && job.rebootRequired.value" class="extensions-note">

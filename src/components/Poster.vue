@@ -6,7 +6,7 @@
         class="poster-img__placeholder"
         :icon="posterForm === 'circle' ? 'users-thin' : 'notebook-thin'"
       />
-      <img v-else :src="src" :alt="title" loading="lazy" @error="error = true" />
+      <img v-else :src="src" :alt="title" loading="lazy" decoding="async" @error="error = true" />
     </div>
     <div class="poster-attr">
       <div class="h4">

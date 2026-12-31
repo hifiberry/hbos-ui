@@ -219,8 +219,8 @@ onMounted(async () => {
         </StatusBlock>
 
         <p v-if="restarts && job.isRunning.value" class="extensions-note" data-test="restart-note">
-          The device restarts now and once more at the end. Keep it powered on. This page
-          continues by itself.
+          The device restarts twice for this, at the start and at the end. Keep it powered on.
+          This page continues by itself.
         </p>
         <p v-else-if="restarts && (job.isDone.value || job.isFailed.value)" class="extensions-note">
           The device restarts once more now and is back in about a minute.

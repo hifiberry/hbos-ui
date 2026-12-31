@@ -22,12 +22,16 @@ import type { PosterItem } from '@/types/library'
 import { useLibraryFetch } from '@/composables/useLibraryFetch.ts'
 import { useToastStore } from '@/stores/toast'
 import { useAlbumStore } from '@/stores/album.ts'
+import { useCapabilitiesStore } from '@/stores/capabilities'
+import { gridImageSize } from '@/api/imagesize'
 
 const route = useRoute()
 const router = useRouter()
 const libraryFetch = useLibraryFetch()
 const toastStore = useToastStore()
 const albumStore = useAlbumStore()
+const capabilitiesStore = useCapabilitiesStore()
+const coverSize = gridImageSize()
 
 const category = computed(() => route.params.category as string)
 
@@ -48,7 +52,7 @@ const albumItems = computed<PosterItem[]>(() =>
     $title: album.name,
     $subtitle: album.artists[0] ?? '',
     $note: album.release_date ? album.release_date.substring(0, 4) : '',
-    $cover_src: albumStore.getAlbumCoverById(album.id),
+    $cover_src: albumStore.getAlbumCoverById(album.id, coverSize),
   }))
 )
 
@@ -58,6 +62,9 @@ const loadAlbums = async () => {
   albums.value = []
 
   const encodedCategory = encodeURIComponent(category.value)
+  // Whether covers can be asked for in the size of the grid
+  await capabilitiesStore.ensureLoaded()
+
   const { error, data } = await libraryFetch<{ albums: Album[] }>(
     `/library/:activeLibrary/albums/by-category/${encodedCategory}`,
   ).json()

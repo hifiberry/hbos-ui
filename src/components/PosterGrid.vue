@@ -41,8 +41,7 @@
 </template>
 
 <script setup lang="ts" generic="T extends PosterItem">
-import { ref, onMounted, onUnmounted, watch, computed } from 'vue'
-import type { Ref } from 'vue'
+import { ref, shallowRef, onMounted, onUnmounted, watch, computed } from 'vue'
 import { storeToRefs } from 'pinia'
 import Poster from '@/components/Poster.vue'
 import PosterSkeleton from '@/components/skeletons/PosterSkeleton.vue'
@@ -93,7 +92,7 @@ const getChunkSize = () => {
 
 const chunkSize = ref(getChunkSize())
 const currentPage = ref<number>(0)
-const data = ref<T[]>([]) as Ref<T[]>
+const data = shallowRef<T[]>([])
 
 const scrolledToBottom = ref<boolean>(false)
 
@@ -131,8 +130,10 @@ function loadNextChunk() {
       const end = start + chunkSize.value
       const nextChunk = items.slice(start, end)
 
-      data.value.push(...nextChunk)
-      currentPage.value++
+      if (nextChunk.length > 0) {
+        data.value = [...data.value, ...nextChunk]
+        currentPage.value++
+      }
     } else {
       data.value = []
       currentPage.value = 0
@@ -189,6 +190,8 @@ onUnmounted(() => {
   window.removeEventListener('resize', handleResize)
 })
 
+// Not deep: a list is always replaced as a whole, and looking into each of
+// thousands of items takes much longer than drawing the first ones.
 watch(
   () => items,
   () => {
@@ -197,7 +200,7 @@ watch(
     data.value = []
     loadNextChunk()
   },
-  { immediate: true, deep: true }
+  { immediate: true }
 )
 </script>
 

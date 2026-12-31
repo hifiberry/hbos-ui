@@ -1,4 +1,4 @@
-import { ref, computed } from 'vue'
+import { ref, shallowRef, computed } from 'vue'
 import { defineStore } from 'pinia'
 import type { Artist, ArtistMetadata } from '@/types/library'
 import { useRouter } from 'vue-router'
@@ -9,10 +9,12 @@ import { useLibraryFetch } from '@/composables/useLibraryFetch.ts'
 import { rewriteImageUrl } from '@/api/utils'
 import { gridImageSize, withImageSize } from '@/api/imagesize'
 import { useCapabilitiesStore } from '@/stores/capabilities'
+import { compareText } from '@/utils/sorted'
 
 export const useArtistStore = defineStore('artist', () => {
   const libraryFetch = useLibraryFetch()
   const toastStore = useToastStore()
+  const libraryStore = useLibraryStore()
   const capabilitiesStore = useCapabilitiesStore()
   const router = useRouter()
 
@@ -22,14 +24,17 @@ export const useArtistStore = defineStore('artist', () => {
   // State
   const loading = ref<boolean>(false)
   const loaded = ref<boolean>(false)
-  const artists = ref<Artist[]>([])
-  const allArtists = ref<Artist[]>([]) // Store all artists
+  // Shallow, and kept while the library is the same: see the album store.
+  const artists = shallowRef<Artist[]>([])
+  const allArtists = shallowRef<Artist[]>([]) // Store all artists
+  let heldLibrary: string | null = null
+  let heldVersion: string | null = null
   const artistByName = ref<ArtistMetadata | null>(null)
   const searchQuery = ref<string>('')
 
   // Getter
   const sortedArtists = computed(() => {
-    return [...artists.value].sort((a, b) => a.name.localeCompare(b.name))
+    return [...artists.value].sort((a, b) => compareText(a.name, b.name))
   })
 
   // Get artist by ID from existing data
@@ -41,7 +46,7 @@ export const useArtistStore = defineStore('artist', () => {
   const filterArtists = (query: string) => {
     if (!query.trim()) {
       // If no query, show all artists
-      artists.value = [...allArtists.value]
+      artists.value = allArtists.value
     } else {
       // Filter artists by name
       const lowerQuery = query.toLowerCase().trim()
@@ -52,15 +57,22 @@ export const useArtistStore = defineStore('artist', () => {
   }
 
   // Action
+  /**
+   * Load all artists. Those that are already there are shown at once, and stay
+   * if the library has not changed.
+   */
   const getArtists = async () => {
-    loading.value = true
-    loaded.value = false
+    searchQuery.value = ''
+    const held = allArtists.value.length > 0 && heldLibrary === libraryStore.activeLibrary
+    if (held) artists.value = allArtists.value
+    loading.value = !held
+    loaded.value = held
 
     // The ladder gates ?size=, so it has to be known before the URLs are built.
     await capabilitiesStore.ensureLoaded()
 
     // Load all artists at once by using a large limit parameter
-    const { error, data, isFinished } = await libraryFetch('/library/:activeLibrary/artists?limit=10000').json()
+    const { error, data, isFinished, response } = await libraryFetch('/library/:activeLibrary/artists?limit=10000').json()
 
     if (error.value) {
       toastStore.showErrorToast(`Get Artists Error: ${error.value}`)
@@ -68,10 +80,10 @@ export const useArtistStore = defineStore('artist', () => {
 
     if (data.value?.artists && data.value.artists.length > 0) {
       const coverSize = gridImageSize()
-      const mappedArtists = data.value.artists.map((artist: Artist) => {
-        // Debug: Log what the backend is returning for thumb_url
-        console.log('Artist:', artist.name, 'thumb_url:', artist.thumb_url)
-
+      const etag = response?.value?.headers.get('ETag')
+      const version = etag ? `${etag} ${coverSize}` : null
+      const unchanged = held && version !== null && version === heldVersion
+      const mappedArtists = unchanged ? allArtists.value : data.value.artists.map((artist: Artist) => {
         // Process the cover art URL through the rewrite function
         // The grid draws these in a 140px circle. thumb_url is acr's own
         // artist image route unless a provider filled it in first, which is
@@ -83,7 +95,6 @@ export const useArtistStore = defineStore('artist', () => {
             coverSize,
             capabilitiesStore.imageSizes,
           )
-          console.log('Rewritten cover URL:', { original: artist.thumb_url[0], rewritten: coverSrc })
         }
 
         return {
@@ -97,11 +108,15 @@ export const useArtistStore = defineStore('artist', () => {
 
       // Store all artists and set the filtered artists
       allArtists.value = mappedArtists
-      artists.value = mappedArtists
-      console.log(`Loaded ${mappedArtists.length} artists at once`)
+      heldLibrary = libraryStore.activeLibrary
+      heldVersion = version
+      filterArtists(searchQuery.value)
     } else {
+      if (!error.value) {
+        allArtists.value = []
+        artists.value = []
+      }
       // No artists found - refresh library status to check if library is still updating
-      const libraryStore = useLibraryStore()
       await libraryStore.refreshLibraryStatus()
     }
 
@@ -121,7 +136,7 @@ export const useArtistStore = defineStore('artist', () => {
     }
 
     if (data.value?.artists.length) {
-      artists.value.push(...data.value.artists)
+      artists.value = [...artists.value, ...data.value.artists]
       page.value++
     } else {
       hasMore.value = false

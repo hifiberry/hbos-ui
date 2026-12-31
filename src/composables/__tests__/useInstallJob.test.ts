@@ -252,4 +252,32 @@ describe('useInstallJob', () => {
     track('j2')
     expect(error.value).toBeNull()
   })
+
+  it('keeps waiting through a restart of the device', async () => {
+    getExtensionJob.mockResolvedValueOnce(jobResponse('restarting'))
+    getExtensionJob.mockRejectedValue(new TypeError('Failed to fetch'))
+    const { track, isRunning, isDone, phase } = useInstallJob({ intervalMs: 1000 })
+
+    track('j1', true)
+    await flush()
+    await vi.advanceTimersByTimeAsync(90_000)
+    expect(isRunning.value).toBe(true)
+    expect(phase.value).toBe('restarting')
+
+    getExtensionJob.mockResolvedValue(jobResponse('done', 100))
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(isDone.value).toBe(true)
+  })
+
+  it('gives up on a device that does not come back', async () => {
+    getExtensionJob.mockResolvedValueOnce(jobResponse('restarting'))
+    getExtensionJob.mockRejectedValue(new TypeError('Failed to fetch'))
+    const { track, isFailed, error } = useInstallJob({ intervalMs: 1000 })
+
+    track('j1', true)
+    await flush()
+    await vi.advanceTimersByTimeAsync(250_000)
+    expect(isFailed.value).toBe(true)
+    expect(error.value).toContain('Lost contact')
+  })
 })

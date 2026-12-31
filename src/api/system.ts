@@ -467,6 +467,50 @@ export const rebootSystem = async (request?: RebootRequest): Promise<RebootRespo
   return data
 }
 
+/** The RAM overlay of the fast-boot image. */
+export interface OverlayStatus {
+  available: boolean
+  /** Why it cannot be used on this device. */
+  unavailable_reason?: string
+  /** In use since the last start. */
+  active: boolean
+  /** To be used from the next start on. */
+  enabled: boolean
+  /** Switched off for now, to install something. */
+  maintenance: boolean
+  restart_required: boolean
+  /** What went wrong at the last start. */
+  problem?: string
+  /** Folders in use whose content would be lost at every restart. */
+  warnings: string[]
+}
+
+const requestOverlay = async (init: RequestInit): Promise<OverlayStatus> => {
+  const baseUrl = useAppConfigStore().getConfigApiBaseUrl()
+  const response = await apiFetch(`${baseUrl}/system/overlay`, {
+    headers: { 'Content-Type': 'application/json' },
+    ...init,
+  })
+  const body = await response.json().catch(() => null)
+
+  if (!response.ok || !body?.data) {
+    throw new Error(body?.message || `HTTP error! status: ${response.status}`)
+  }
+
+  return body.data
+}
+
+/**
+ * Get the state of the RAM overlay. Fails on configurators before 2.22.
+ */
+export const getOverlayStatus = () => requestOverlay({ method: 'GET' })
+
+/**
+ * Switch the RAM overlay on or off for the next start
+ */
+export const setOverlay = (enabled: boolean) =>
+  requestOverlay({ method: 'POST', body: JSON.stringify({ enabled }) })
+
 export type ShutdownRequest = RebootRequest
 export type ShutdownResponse = RebootResponse
 

@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import PageContent from '@/components/PageContent.vue'
+import ConfirmationDialog from '@/components/ConfirmationDialog.vue'
 import ExtensionCard from '@/components/ExtensionCard.vue'
 import StatusBlock from '@/components/StatusBlock.vue'
 import { useInstallJob } from '@/composables/useInstallJob'
@@ -9,6 +10,7 @@ import { useToastStore } from '@/stores/toast'
 import {
   installExtension,
   listExtensions,
+  needsRestart,
   refreshExtensions,
   uninstallExtension,
   type Extension,
@@ -29,6 +31,9 @@ const category = ref<ExtensionCategory | 'all'>('all')
 const dialogOpen = ref(false)
 const dialogExtension = ref<Extension | null>(null)
 const showLog = ref(false)
+/** An operation waiting for the user to agree to the restarts. */
+const pendingRestart = ref<{ pkg: string; run: typeof installExtension } | null>(null)
+const restarts = ref(false)
 
 const job = useInstallJob()
 
@@ -57,6 +62,7 @@ const filtered = computed(() => {
 // it put a bare token in front of the user as the dialog's only status line.
 const PHASE_LABELS: Record<JobPhase, string> = {
   queued: 'Queued',
+  restarting: 'Restarting the device',
   downloading: 'Downloading',
   installing: 'Installing',
   configuring: 'Configuring',
@@ -97,30 +103,31 @@ async function onRefresh() {
   }
 }
 
-async function onInstall(pkg: string) {
+async function start(pkg: string, run: typeof installExtension, allowRestart = false) {
   dialogExtension.value = extensions.value.find((e) => e.package === pkg) ?? null
   dialogOpen.value = true
   showLog.value = false
+  restarts.value = allowRestart
   try {
-    const response = await installExtension(pkg)
-    job.track(response.data.job.id)
+    const response = await run(pkg, allowRestart)
+    job.track(response.data.job.id, allowRestart)
   } catch (e) {
     dialogOpen.value = false
+    if (needsRestart(e)) {
+      pendingRestart.value = { pkg, run }
+      return
+    }
     toast.showErrorToast(e instanceof Error ? e.message : String(e))
   }
 }
 
-async function onUninstall(pkg: string) {
-  dialogExtension.value = extensions.value.find((e) => e.package === pkg) ?? null
-  dialogOpen.value = true
-  showLog.value = false
-  try {
-    const response = await uninstallExtension(pkg)
-    job.track(response.data.job.id)
-  } catch (e) {
-    dialogOpen.value = false
-    toast.showErrorToast(e instanceof Error ? e.message : String(e))
-  }
+const onInstall = (pkg: string) => start(pkg, installExtension)
+const onUninstall = (pkg: string) => start(pkg, uninstallExtension)
+
+function onConfirmRestart() {
+  const pending = pendingRestart.value
+  pendingRestart.value = null
+  if (pending) void start(pending.pkg, pending.run, true)
 }
 
 function closeDialog() {
@@ -210,7 +217,14 @@ onMounted(async () => {
           Failed: {{ job.error.value }}
         </StatusBlock>
 
-        <p v-if="job.isDone.value && job.rebootRequired.value" class="extensions-note">
+        <p v-if="restarts && job.isRunning.value" class="extensions-note" data-test="restart-note">
+          The device restarts now and once more at the end. Keep it powered on. This page
+          continues by itself.
+        </p>
+        <p v-else-if="restarts" class="extensions-note">
+          The device restarts once more now and is back in about a minute.
+        </p>
+        <p v-else-if="job.isDone.value && job.rebootRequired.value" class="extensions-note">
           This change needs a reboot to take effect.
         </p>
 
@@ -231,6 +245,19 @@ onMounted(async () => {
         </div>
       </div>
     </div>
+
+    <ConfirmationDialog
+      :is-open="pendingRestart !== null"
+      title="Restart twice?"
+      message="The RAM overlay is on, which keeps the system unchanged. For this change the device restarts without it, does the work, and restarts again.
+
+Playback stops. It usually takes a few minutes. Keep the device powered on."
+      confirm-button-text="Restart and continue"
+      cancel-button-text="Cancel"
+      icon="tabler/refresh"
+      @close="pendingRestart = null"
+      @confirm="onConfirmRestart"
+    />
   </PageContent>
 </template>
 

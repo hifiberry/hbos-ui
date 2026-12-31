@@ -15,6 +15,10 @@ const DEFAULT_INTERVAL_MS = 1000
 // "this job will never report again", not "try again in a second".
 const MAX_CONSECUTIVE_FAILURES = 15
 
+// A job that restarts the device is stored there and comes back under the same
+// id. Until then no answer is expected, and a start can take more than a minute.
+const MAX_FAILURES_WITH_RESTART = 240
+
 /**
  * Poll an extension install job to completion.
  *
@@ -31,6 +35,7 @@ export function useInstallJob(options: { intervalMs?: number } = {}) {
 
   let timer: ReturnType<typeof setTimeout> | null = null
   let consecutiveFailures = 0
+  let restarts = false
   const currentId = ref<string | null>(null)
 
   const phase = computed<JobPhase | null>(() => job.value?.phase ?? null)
@@ -110,11 +115,12 @@ export function useInstallJob(options: { intervalMs?: number } = {}) {
       // polling -- but not for ever, or an unreachable server looks identical
       // to work still in progress.
       consecutiveFailures += 1
-      if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+      const allowed = restarts ? MAX_FAILURES_WITH_RESTART : MAX_CONSECUTIVE_FAILURES
+      if (consecutiveFailures >= allowed) {
         abandon(
           jobId,
           `Lost contact with the configuration server (no response for ` +
-            `${Math.round((MAX_CONSECUTIVE_FAILURES * intervalMs) / 1000)}s). ` +
+            `${Math.round((allowed * intervalMs) / 1000)}s). ` +
             'The operation may still be running; refresh to see the current state.',
         )
         return
@@ -126,8 +132,10 @@ export function useInstallJob(options: { intervalMs?: number } = {}) {
     }
   }
 
-  function track(jobId: string) {
+  /** withRestart: the device restarts for this job. */
+  function track(jobId: string, withRestart = false) {
     stop()
+    restarts = withRestart
     currentId.value = jobId
     job.value = null
     rebootRequired.value = false

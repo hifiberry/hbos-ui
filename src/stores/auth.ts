@@ -127,6 +127,16 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   const setPolicy = async (protection: ProtectionLevel) => {
+    // "Not now" on a device that never had a password: there is no session and
+    // no token, and the daemon asks for neither.
+    if (protection === 'off') {
+      const now = await refreshStatus()
+      if (now.protection === 'unset' && !now.has_password) {
+        await apiSetPolicy('off')
+        await refreshStatus()
+        return
+      }
+    }
     // Unlike signing out, a dead session means the policy did NOT change.
     if ((await withCsrf((token) => apiSetPolicy(protection, token))) === 'session-gone') {
       throw new AuthApiError(401, 'session expired')

@@ -112,12 +112,12 @@ export const useArtistStore = defineStore('artist', () => {
       heldVersion = version
       filterArtists(searchQuery.value)
     } else {
+      // No artists found - refresh library status to check if library is still updating
+      await libraryStore.refreshLibraryStatus()
       if (!error.value) {
         allArtists.value = []
         artists.value = []
       }
-      // No artists found - refresh library status to check if library is still updating
-      await libraryStore.refreshLibraryStatus()
     }
 
     loading.value = false

@@ -195,6 +195,13 @@ onUnmounted(() => {
 watch(
   () => items,
   () => {
+    // A list that was loaded again and starts with the same items: stay there
+    const drawn = data.value
+    if (!inRow && !showAll && drawn.length > 0 && drawn.every((item, i) => items[i]?.$id === item.$id)) {
+      data.value = items.slice(0, currentPage.value * chunkSize.value)
+      return
+    }
+
     // Reset the pagination and reload when items change
     currentPage.value = 0
     data.value = []

@@ -77,7 +77,7 @@ const onDeleteAlbum = async () => {
   try {
     await apiDeleteAlbum(activeLibrary.value, album.id)
     toastStore.showSuccessToast('Album deleted')
-    await albumStore.getAlbums()
+    // The page of all albums loads them again
     router.push({ name: 'albums' })
   } catch (err) {
     toastStore.showErrorToast('Failed to delete album')

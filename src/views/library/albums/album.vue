@@ -28,7 +28,7 @@ const route = useRoute()
 
 import { useAlbumStore } from '@/stores/album.ts'
 const albumsStore = useAlbumStore()
-const { album, loading } = storeToRefs(albumsStore)
+const { album, loadingAlbum: loading } = storeToRefs(albumsStore)
 const { getAlbumByAlbumId } = albumsStore
 
 const id = computed(() => route.params.albumId as string)

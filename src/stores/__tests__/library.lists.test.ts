@@ -165,6 +165,73 @@ describe('the album list', () => {
   })
 })
 
+describe('while the list is asked for again', () => {
+  it('an album opened from it is still loading', async () => {
+    answers[ALBUMS] = { body: { albums: [album('1')] } }
+    const store = useAlbumStore()
+    await store.getAlbums()
+    const list = store.getAlbums()
+    const { after, done } = later()
+    answers['/library/:activeLibrary/album/by-id/1'] = { body: { album: album('1') }, after }
+    const one = store.getAlbumByAlbumId('1')
+    await list
+    expect(store.loadingAlbum).toBe(true)
+    done()
+    await one
+    expect(store.loadingAlbum).toBe(false)
+    expect(store.album?.id).toBe('1')
+  })
+
+  it('an answer from before a deletion does not bring the album back', async () => {
+    const { after, done } = later()
+    answers[ALBUMS] = { body: { albums: [album('1'), album('2')] }, after }
+    const store = useAlbumStore()
+    const early = store.getAlbums()
+    await Promise.resolve()
+    await vi.waitFor(() => expect(asked()).toHaveLength(1))
+    answers[ALBUMS] = { body: { albums: [album('2')] } }
+    await store.getAlbums()
+    done()
+    await early
+    store.clearSearch()
+    expect(ids(store.albums)).toEqual(['2'])
+  })
+
+  it('all albums are kept although an artist was opened', async () => {
+    const { after, done } = later()
+    answers[ALBUMS] = { body: { albums: [album('1'), album('2')] }, after }
+    answers['/library/:activeLibrary/albums/by-artist-id/7'] = { body: { albums: [] } }
+    const store = useAlbumStore()
+    const all = store.getAlbums()
+    await store.getAlbumByArtistId('7')
+    expect(store.loaded).toBe(true)
+    done()
+    await all
+    expect(store.allAlbums).toHaveLength(2)
+    expect(store.albums).toEqual([])
+  })
+
+  it('it is known whether a scan runs before the list becomes empty', async () => {
+    answers[ALBUMS] = { body: { albums: [album('1')] } }
+    answers[ARTISTS] = { body: { artists: [{ id: '1', name: 'a', album_count: 1 }] } }
+    const store = useAlbumStore()
+    const artists = useArtistStore()
+    await store.getAlbums()
+    await artists.getArtists()
+    answers[ALBUMS] = { body: { albums: [] } }
+    answers[ARTISTS] = { body: { artists: [] } }
+    const seen: number[] = []
+    library.refreshLibraryStatus.mockImplementation(async () => {
+      seen.push(store.albums.length, artists.artists.length)
+    })
+    await store.getAlbums()
+    await artists.getArtists()
+    library.refreshLibraryStatus.mockReset()
+    expect(seen).toEqual([1, 1, 0, 1])
+    expect(artists.artists).toEqual([])
+  })
+})
+
 describe('the genre filter', () => {
   const of = (genre: string) => `/library/:activeLibrary/albums/by-category/${genre}`
 

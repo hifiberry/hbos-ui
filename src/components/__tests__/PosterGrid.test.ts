@@ -30,7 +30,25 @@ describe('PosterGrid', () => {
   it('starts again with a new list', async () => {
     const w = grid(list(120))
     window.dispatchEvent(new Event('scroll'))
-    await w.setProps({ items: list(60, 'Other') } as never)
+    await w.setProps({ items: list(60).reverse() } as never)
+    expect(shown(w)).toHaveLength(50)
+  })
+
+  /** A list that was asked for again may be new but look the same. */
+  it('stays where it is when the albums drawn are the same in a new list', async () => {
+    const w = grid(list(170))
+    window.dispatchEvent(new Event('scroll'))
+    await w.setProps({ items: list(180, 'Renamed') } as never)
+    expect(shown(w)).toHaveLength(100)
+    expect(w.html()).toContain('Renamed 99')
+    window.dispatchEvent(new Event('scroll'))
+    await nextTick()
+    expect(shown(w)).toHaveLength(150)
+    await w.setProps({ items: list(180).reverse() } as never)
+    expect(shown(w)).toHaveLength(50)
+    await w.setProps({ items: [] } as never)
+    expect(shown(w)).toHaveLength(0)
+    await w.setProps({ items: list(60) } as never)
     expect(shown(w)).toHaveLength(50)
   })
 

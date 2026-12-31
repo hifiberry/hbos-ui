@@ -33,6 +33,8 @@ export const useAlbumStore = defineStore('album', () => {
   // State
   const loading = ref<boolean>(false)
   const loaded = ref<boolean>(false)
+  // Of the single album: the list may still be loading when one is opened
+  const loadingAlbum = ref<boolean>(false)
   // Shallow: making thousands of albums reactive takes longer than all the rest.
   // The lists are replaced as a whole and never changed in place.
   const albums = shallowRef<Album[]>([])
@@ -42,6 +44,7 @@ export const useAlbumStore = defineStore('album', () => {
   let heldVersion: string | null = null
   // Counts what was asked for, so that a late answer does not replace a newer one
   let listRequest = 0
+  let allRequest = 0
   let genreRequest = 0
   const album = ref<AlbumDetails | null>(null)
   const searchQuery = ref<string>('')
@@ -150,6 +153,7 @@ export const useAlbumStore = defineStore('album', () => {
    */
   const getAlbums = async () => {
     const request = ++listRequest
+    const requestOfAll = ++allRequest
     genreRequest++
     selectedGenres.value = []
     genreAlbumIds.value = new Set()
@@ -166,6 +170,8 @@ export const useAlbumStore = defineStore('album', () => {
     const { error, data, isFinished, response } = await libraryFetch<AlbumsResponse>(
       '/library/:activeLibrary/albums',
     ).json()
+
+    if (requestOfAll !== allRequest) return
 
     if (error.value) {
       toastStore.showErrorToast(`Get Albums Error: ${error.value}`)
@@ -193,12 +199,12 @@ export const useAlbumStore = defineStore('album', () => {
       heldVersion = version
       if (request === listRequest) filterAlbums(searchQuery.value)
     } else {
-      if (!error.value) {
+      // No albums found - refresh library status to check if library is still updating
+      await libraryStore.refreshLibraryStatus()
+      if (!error.value && requestOfAll === allRequest) {
         allAlbums.value = []
         if (request === listRequest) albums.value = []
       }
-      // No albums found - refresh library status to check if library is still updating
-      await libraryStore.refreshLibraryStatus()
     }
 
     if (request !== listRequest) return
@@ -208,7 +214,7 @@ export const useAlbumStore = defineStore('album', () => {
 
   const getAlbumByAlbumId = async (id: string) => {
     album.value = null
-    loading.value = true
+    loadingAlbum.value = true
 
     const { error, data } = await libraryFetch<AlbumResponse>(
       `/library/:activeLibrary/album/by-id/${id}`,
@@ -222,12 +228,14 @@ export const useAlbumStore = defineStore('album', () => {
       album.value = data.value.album
     }
 
-    loading.value = false
+    loadingAlbum.value = false
   }
 
   const getAlbumByArtistId = async (id: string) => {
     const request = ++listRequest
+    genreRequest++
     loading.value = true
+    loaded.value = false
     albums.value = []
 
     await capabilitiesStore.ensureLoaded()
@@ -258,6 +266,7 @@ export const useAlbumStore = defineStore('album', () => {
     }
 
     loading.value = false
+    loaded.value = true
   }
 
   /**
@@ -318,6 +327,7 @@ export const useAlbumStore = defineStore('album', () => {
     // State
     loading,
     loaded,
+    loadingAlbum,
     allAlbums,
     albums,
     album,

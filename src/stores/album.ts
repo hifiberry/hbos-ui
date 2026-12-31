@@ -1,4 +1,4 @@
-import { ref, computed } from 'vue'
+import { ref, shallowRef, computed } from 'vue'
 import { defineStore } from 'pinia'
 import type {
   Album,
@@ -15,6 +15,13 @@ import { useLibraryStore } from '@/stores/library.ts'
 import { useAppConfigStore } from '@/stores/appconfig'
 import { useCapabilitiesStore } from '@/stores/capabilities'
 import { gridImageSize, withImageSize } from '@/api/imagesize'
+import { compareText, sortedByKey } from '@/utils/sorted'
+
+/** When an album was released, or null if that is not known. */
+const releaseTime = (album: Album): number | null => {
+  const time = album.release_date ? Date.parse(album.release_date) : NaN
+  return Number.isNaN(time) ? null : time
+}
 
 export const useAlbumStore = defineStore('album', () => {
   const configStore = useAppConfigStore()
@@ -26,8 +33,19 @@ export const useAlbumStore = defineStore('album', () => {
   // State
   const loading = ref<boolean>(false)
   const loaded = ref<boolean>(false)
-  const albums = ref<Album[]>([])
-  const allAlbums = ref<Album[]>([]) // Store all albums
+  // Of the single album: the list may still be loading when one is opened
+  const loadingAlbum = ref<boolean>(false)
+  // Shallow: making thousands of albums reactive takes longer than all the rest.
+  // The lists are replaced as a whole and never changed in place.
+  const albums = shallowRef<Album[]>([])
+  const allAlbums = shallowRef<Album[]>([]) // Store all albums
+  // What allAlbums was made from, to keep it while that is still the same
+  let heldLibrary: string | null = null
+  let heldVersion: string | null = null
+  // Counts what was asked for, so that a late answer does not replace a newer one
+  let listRequest = 0
+  let allRequest = 0
+  let genreRequest = 0
   const album = ref<AlbumDetails | null>(null)
   const searchQuery = ref<string>('')
   const sortBy = ref<'release_date' | 'artist' | 'random'>('release_date')
@@ -41,64 +59,42 @@ export const useAlbumStore = defineStore('album', () => {
 
   // Getter
   const sortedAlbums = computed(() => {
+    const byName = (x: Album, y: Album) => compareText(x.name, y.name)
+
     if (sortBy.value === 'random') {
       const keys = randomKeys.value
-      return [...albums.value].sort((a, b) => (keys.get(a.$id!) ?? 0) - (keys.get(b.$id!) ?? 0))
+      return sortedByKey(albums.value, (album) => keys.get(album.$id!) ?? 0, (a, b) => a - b)
     }
 
-    const sorted = [...albums.value].sort((a, b) => {
-      let comparison = 0
+    // For artist sorting, always use ascending order
+    if (sortBy.value === 'artist') {
+      return sortedByKey(
+        albums.value,
+        (album) => album.artists[0] || '',
+        (a, b, x, y) => compareText(a, b) || byName(x, y),
+      )
+    }
 
-      switch (sortBy.value) {
-        case 'release_date':
-          const aDate = a.release_date ? new Date(a.release_date).getTime() : 0
-          const bDate = b.release_date ? new Date(b.release_date).getTime() : 0
-          comparison = aDate - bDate
-          // Secondary sort by name if dates are equal
-          if (comparison === 0) {
-            comparison = a.name.localeCompare(b.name)
-          }
-          break
-
-        case 'artist':
-          const aArtist = a.artists[0] || ''
-          const bArtist = b.artists[0] || ''
-          comparison = aArtist.localeCompare(bArtist)
-          // Secondary sort by name if artists are equal
-          if (comparison === 0) {
-            comparison = a.name.localeCompare(b.name)
-          }
-          break
-      }
-
-      // For artist sorting, always use ascending order
-      if (sortBy.value === 'artist') {
-        return comparison
-      }
-
-      // For release_date sorting, respect the sortOrder
-      return sortOrder.value === 'desc' ? -comparison : comparison
-    })
-
-    return sorted
+    const direction = sortOrder.value === 'desc' ? -1 : 1
+    return sortedByKey(
+      albums.value,
+      (album) => releaseTime(album) ?? 0,
+      (a, b, x, y) => direction * (a - b || byName(x, y)),
+    )
   })
 
-  // Keep the old computed property for backward compatibility
-  const sortedAlbumsByReleaseDate = computed(() => {
-    return [...albums.value].sort((a, b) => {
-      const aDate = a.release_date ? new Date(a.release_date).getTime() : null
-      const bDate = b.release_date ? new Date(b.release_date).getTime() : null
-
-      if (aDate && bDate) return bDate - aDate
-      if (aDate) return -1
-      if (bDate) return 1
-      return a.name.localeCompare(b.name)
-    })
-  })
+  // Newest first, albums without a date last
+  const sortedAlbumsByReleaseDate = computed(() =>
+    sortedByKey(
+      albums.value,
+      (album) => releaseTime(album) ?? -Infinity,
+      (a, b, x, y) => (a === b ? compareText(x.name, y.name) : b - a),
+    ),
+  )
 
   // Filter function that updates the albums array directly (applies both search and genre filters)
   const filterAlbums = (query: string) => {
-    let filtered = [...allAlbums.value]
+    let filtered = allAlbums.value
 
     if (genreAlbumIds.value.size > 0) {
       filtered = filtered.filter(a => genreAlbumIds.value.has(a.$id!))
@@ -125,18 +121,23 @@ export const useAlbumStore = defineStore('album', () => {
   }
 
   const setGenreFilter = async (newGenres: string[]) => {
+    const request = ++genreRequest
     selectedGenres.value = newGenres
     if (newGenres.length === 0) {
       genreAlbumIds.value = new Set()
     } else {
+      const answers = await Promise.all(
+        newGenres.map((genre) =>
+          libraryFetch<{ albums: Array<{ id: string }> }>(
+            `/library/:activeLibrary/albums/by-category/${encodeURIComponent(genre)}`,
+          ).json(),
+        ),
+      )
+      if (request !== genreRequest) return
+
       const ids = new Set<string>()
-      for (const genre of newGenres) {
-        const { data } = await libraryFetch<{ albums: Array<{ id: string }> }>(
-          `/library/:activeLibrary/albums/by-category/${encodeURIComponent(genre)}`,
-        ).json()
-        if (data.value?.albums) {
-          for (const a of data.value.albums) ids.add(a.id)
-        }
+      for (const { data } of answers) {
+        for (const a of data.value?.albums ?? []) ids.add(a.id)
       }
       genreAlbumIds.value = ids
     }
@@ -144,16 +145,33 @@ export const useAlbumStore = defineStore('album', () => {
   }
 
   // Action
+  /**
+   * Load all albums and show them, without search or genre filter.
+   *
+   * Albums that are already there are shown at once, and stay if the library
+   * has not changed.
+   */
   const getAlbums = async () => {
-    loading.value = true
-    loaded.value = false
+    const request = ++listRequest
+    const requestOfAll = ++allRequest
+    genreRequest++
+    selectedGenres.value = []
+    genreAlbumIds.value = new Set()
+    searchQuery.value = ''
+
+    const held = allAlbums.value.length > 0 && heldLibrary === libraryStore.activeLibrary
+    if (held) albums.value = allAlbums.value
+    loading.value = !held
+    loaded.value = held
 
     // The ladder gates ?size=, so it has to be known before the URLs are built.
     await capabilitiesStore.ensureLoaded()
 
-    const { error, data, isFinished } = await libraryFetch<AlbumsResponse>(
+    const { error, data, isFinished, response } = await libraryFetch<AlbumsResponse>(
       '/library/:activeLibrary/albums',
     ).json()
+
+    if (requestOfAll !== allRequest) return
 
     if (error.value) {
       toastStore.showErrorToast(`Get Albums Error: ${error.value}`)
@@ -161,7 +179,10 @@ export const useAlbumStore = defineStore('album', () => {
 
     if (data.value?.albums && data.value.albums.length) {
       const coverSize = gridImageSize()
-      const mappedAlbums = data.value.albums.map((album: Album) => {
+      const etag = response?.value?.headers.get('ETag')
+      const version = etag ? `${etag} ${coverSize}` : null
+      const unchanged = held && version !== null && version === heldVersion
+      const mappedAlbums = unchanged ? allAlbums.value : data.value.albums.map((album: Album) => {
         return {
           ...album,
           $id: album.id,
@@ -174,20 +195,26 @@ export const useAlbumStore = defineStore('album', () => {
 
       // Store all albums and set the filtered albums
       allAlbums.value = mappedAlbums
-      albums.value = mappedAlbums
+      heldLibrary = libraryStore.activeLibrary
+      heldVersion = version
+      if (request === listRequest) filterAlbums(searchQuery.value)
     } else {
       // No albums found - refresh library status to check if library is still updating
-      const libraryStore = useLibraryStore()
       await libraryStore.refreshLibraryStatus()
+      if (!error.value && requestOfAll === allRequest) {
+        allAlbums.value = []
+        if (request === listRequest) albums.value = []
+      }
     }
 
+    if (request !== listRequest) return
     loading.value = false
     loaded.value = isFinished.value
   }
 
   const getAlbumByAlbumId = async (id: string) => {
     album.value = null
-    loading.value = true
+    loadingAlbum.value = true
 
     const { error, data } = await libraryFetch<AlbumResponse>(
       `/library/:activeLibrary/album/by-id/${id}`,
@@ -201,11 +228,14 @@ export const useAlbumStore = defineStore('album', () => {
       album.value = data.value.album
     }
 
-    loading.value = false
+    loadingAlbum.value = false
   }
 
   const getAlbumByArtistId = async (id: string) => {
+    const request = ++listRequest
+    genreRequest++
     loading.value = true
+    loaded.value = false
     albums.value = []
 
     await capabilitiesStore.ensureLoaded()
@@ -213,6 +243,8 @@ export const useAlbumStore = defineStore('album', () => {
     const { error, data } = await libraryFetch<AlbumByArtistResponse>(
       `/library/:activeLibrary/albums/by-artist-id/${id}`,
     ).json()
+
+    if (request !== listRequest) return
 
     if (error.value) {
       toastStore.showErrorToast(error.value)
@@ -234,6 +266,7 @@ export const useAlbumStore = defineStore('album', () => {
     }
 
     loading.value = false
+    loaded.value = true
   }
 
   /**
@@ -294,6 +327,7 @@ export const useAlbumStore = defineStore('album', () => {
     // State
     loading,
     loaded,
+    loadingAlbum,
     allAlbums,
     albums,
     album,

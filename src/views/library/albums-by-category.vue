@@ -61,10 +61,10 @@ const loadAlbums = async () => {
   loaded.value = false
   albums.value = []
 
+  const encodedCategory = encodeURIComponent(category.value)
   // Whether covers can be asked for in the size of the grid
   await capabilitiesStore.ensureLoaded()
 
-  const encodedCategory = encodeURIComponent(category.value)
   const { error, data } = await libraryFetch<{ albums: Album[] }>(
     `/library/:activeLibrary/albums/by-category/${encodedCategory}`,
   ).json()

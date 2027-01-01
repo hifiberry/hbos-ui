@@ -1,3 +1,18 @@
+hifiberry-webui (0.32.1) stable; urgency=medium
+
+  * Library: the album and artist lists of a large library open faster, and
+    a list that was already loaded can be used while it is updated in the
+    background.
+  * Library: the pages of a genre or category load small covers instead of
+    full-size ones (from the first visit on with hifiberry-audiocontrol
+    0.27.2).
+  * Library: a late answer no longer replaces the albums of an artist, the
+    search or the genres chosen in the meantime.
+  * Sound: the Speaker Presets page has a back link. Contributed by
+    eshcheglov.
+
+ -- HiFiBerry <support@hifiberry.com>  Fri, 01 Jan 2027 10:01:31 +0000
+
 hifiberry-webui (0.32.0) stable; urgency=medium
 
   * Sound: a switch for LG Sound Sync, which lets the TV remote control the

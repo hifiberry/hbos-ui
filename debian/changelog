@@ -1,3 +1,11 @@
+hifiberry-webui (0.32.3) stable; urgency=medium
+
+  * The menu on the left scrolls when it is higher than the window, and the
+    logo no longer covers its lower entries. Contributed by eshcheglov
+    (#68).
+
+ -- HiFiBerry <support@hifiberry.com>  Fri, 01 Jan 2027 11:51:24 +0100
+
 hifiberry-webui (0.32.2) stable; urgency=medium
 
   * "Not now" in the password dialog works on a device that has no password

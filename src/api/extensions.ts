@@ -7,6 +7,8 @@ export type NeedsReboot = 'no' | 'maybe' | 'yes'
 
 export type JobPhase =
   | 'queued'
+  /** With the RAM overlay on, the device restarts before the work starts. */
+  | 'restarting'
   | 'downloading'
   | 'installing'
   | 'configuring'
@@ -89,25 +91,33 @@ const baseUrl = () => useAppConfigStore().getConfigApiBaseUrl()
  *  looks alike and the only safe response is to retry, forever. */
 export class ExtensionsApiError extends Error {
   status: number
+  code: string | null
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, code: string | null = null) {
     super(`Extensions API request failed: ${message}`)
     this.name = 'ExtensionsApiError'
     this.status = status
+    this.code = code
   }
 }
+
+/** Whether the operation was refused only because it restarts the device. */
+export const needsRestart = (error: unknown): boolean =>
+  error instanceof ExtensionsApiError && error.code === 'restart_required'
 
 const request = async <T>(url: string, init?: RequestInit): Promise<T> => {
   const response = await apiFetch(url, init)
   if (!response.ok) {
     let message = `${response.status}`
+    let code: string | null = null
     try {
       const body = await response.json()
       if (body?.message) message = body.message
+      if (body?.code) code = body.code
     } catch {
       // no JSON body; the status code is all we have
     }
-    throw new ExtensionsApiError(response.status, message)
+    throw new ExtensionsApiError(response.status, message, code)
   }
   return response.json()
 }
@@ -126,16 +136,18 @@ export const getExtension = (pkg: string) =>
     `${baseUrl()}/extensions/${encodeURIComponent(pkg)}`,
   )
 
-export const installExtension = (pkg: string) =>
+/** allowRestart: with the RAM overlay on, the device restarts twice for this.
+ *  Without it the request is refused, see needsRestart(). */
+export const installExtension = (pkg: string, allowRestart = false) =>
   request<ExtensionsApiResponse<{ job: ExtensionJob }>>(
     `${baseUrl()}/extensions/${encodeURIComponent(pkg)}/install`,
-    { method: 'POST' },
+    allowRestart ? postJson({ allow_restart: true }) : { method: 'POST' },
   )
 
-export const uninstallExtension = (pkg: string) =>
+export const uninstallExtension = (pkg: string, allowRestart = false) =>
   request<ExtensionsApiResponse<{ job: ExtensionJob }>>(
     `${baseUrl()}/extensions/${encodeURIComponent(pkg)}/uninstall`,
-    { method: 'POST' },
+    allowRestart ? postJson({ allow_restart: true }) : { method: 'POST' },
   )
 
 export const refreshExtensions = () =>

@@ -139,6 +139,51 @@
         </div>
       </div>
 
+      <!-- RAM Overlay Tool: hidden if the installation does not know it at all -->
+      <div v-if="overlay && (overlay.available || overlay.enabled || showOverlayReason)" class="tool-section" data-test="overlay">
+        <div class="tool-card overlay-tool">
+          <div class="tool-info">
+            <Icon icon="tabler/stack" class="tool-icon" />
+            <div class="tool-details">
+              <h3>Protect the system</h3>
+              <p class="tool-description">
+                Never write to the system while it runs, so that unplugging the device cannot
+                damage it. Settings and libraries are kept. Changes made on the command line
+                are lost at a restart, and installing an extension restarts the device twice.
+              </p>
+              <p v-if="overlay.unavailable_reason" class="tool-description">
+                Not available: {{ overlay.unavailable_reason }}.
+              </p>
+              <p v-if="overlay.maintenance" class="tool-description">
+                Switched off for maintenance. Switch it on again when finished.
+              </p>
+              <p v-if="overlay.restart_required" class="tool-description" data-test="overlay-restart">
+                {{ overlay.enabled ? 'On' : 'Off' }} after the next restart.
+              </p>
+            </div>
+          </div>
+          <div class="tool-actions">
+            <ToggleSwitch
+              :model-value="overlay.enabled"
+              :disabled="updatingOverlay || (!overlay.available && !overlay.enabled)"
+              :loading="updatingOverlay"
+              @update:model-value="toggleOverlay"
+            />
+          </div>
+          <StatusBlock v-if="overlay.problem" variant="error" class="overlay-message">
+            The last start had a problem: {{ overlay.problem }}
+          </StatusBlock>
+          <StatusBlock
+            v-for="warning in overlay.warnings"
+            :key="warning"
+            variant="warning"
+            class="overlay-message"
+          >
+            This would be lost at every restart: {{ warning }}
+          </StatusBlock>
+        </div>
+      </div>
+
       <!-- Stop All Music Players Tool -->
       <div class="tool-section">
         <div class="tool-card reset-tool">
@@ -263,6 +308,18 @@ Would you like to reboot now?"
       @confirm="executeReboot"
     />
 
+    <!-- RAM Overlay Restart Dialog -->
+    <ConfirmationDialog
+      :is-open="showOverlayRestart"
+      title="Restart now?"
+      message="The change takes effect at the next restart. Playback stops and the web interface is unavailable for about a minute."
+      confirm-button-text="Restart now"
+      cancel-button-text="Later"
+      icon="tabler/refresh"
+      @close="showOverlayRestart = false"
+      @confirm="restartForOverlay"
+    />
+
     <!-- Power Confirmation Dialog -->
     <ConfirmationDialog
       :is-open="pendingPowerAction !== null"
@@ -281,20 +338,21 @@ Would you like to reboot now?"
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import Icon from '@/components/Icon.vue'
 import PageContent from '@/components/PageContent.vue'
 import ConfirmationDialog from '@/components/ConfirmationDialog.vue'
+import StatusBlock from '@/components/StatusBlock.vue'
 import ToggleSwitch from '@/components/ToggleSwitch.vue'
 import { useToastStore } from '@/stores/toast'
 import { useSettingsStore } from '@/stores/settings'
 import { useAudioServerStore } from '@/stores/audio-server'
 import { useSupportInfo } from '@/composables/useSupportInfo'
-import { rebootSystem, shutdownSystem, detectSoundCard as detectSoundCardAPI, setSoundCardDtoverlay, getSoundCards, setSoundCardDetection, disableSoundCardDetection, getSoundCardDetectionStatus, resetConfigDB } from '@/api/system'
+import { rebootSystem, shutdownSystem, detectSoundCard as detectSoundCardAPI, setSoundCardDtoverlay, getSoundCards, setSoundCardDetection, disableSoundCardDetection, getSoundCardDetectionStatus, resetConfigDB, getOverlayStatus, setOverlay } from '@/api/system'
 import { stopAllPlayers } from '@/api/player'
-import type { SoundCard } from '@/api/system'
+import type { OverlayStatus, SoundCard } from '@/api/system'
 
 // State
 const resetting = ref(false)
@@ -312,6 +370,9 @@ const availableSoundCards = ref<SoundCard[]>([])
 const selectedSoundCard = ref('')
 const savingSoundCard = ref(false)
 const loadingSoundCards = ref(false)
+const overlay = ref<OverlayStatus | null>(null)
+const updatingOverlay = ref(false)
+const showOverlayRestart = ref(false)
 
 // Stores
 const toastStore = useToastStore()
@@ -557,6 +618,42 @@ const executePowerAction = async () => {
   }
 }
 
+// Say why it is missing where it could be there with other hardware, but do not
+// advertise it on installations that will never have it.
+const showOverlayReason = computed(
+  () => !!overlay.value?.unavailable_reason && !overlay.value.unavailable_reason.startsWith('not supported'),
+)
+
+const loadOverlay = async () => {
+  try {
+    overlay.value = await getOverlayStatus()
+  } catch {
+    // An older configurator does not have it: no card.
+    overlay.value = null
+  }
+}
+
+loadOverlay()
+
+const toggleOverlay = async (enabled: boolean) => {
+  updatingOverlay.value = true
+
+  try {
+    overlay.value = await setOverlay(enabled)
+    showOverlayRestart.value = overlay.value.restart_required
+  } catch (err) {
+    console.error('Error switching the RAM overlay:', err)
+    toastStore.showErrorToast(err instanceof Error ? err.message : 'Failed to change the setting')
+  } finally {
+    updatingOverlay.value = false
+  }
+}
+
+const restartForOverlay = async () => {
+  showOverlayRestart.value = false
+  await executeReboot()
+}
+
 const toggleExpertMode = async () => {
   updatingExpertMode.value = true
 
@@ -775,6 +872,15 @@ const stopAllMusicPlayers = async () => {
           }
         }
       }
+    }
+
+    // Messages get their own row below the icon and the switch.
+    &.overlay-tool {
+      flex-wrap: wrap;
+    }
+
+    .overlay-message {
+      flex-basis: 100%;
     }
 
     .expert-toggle {

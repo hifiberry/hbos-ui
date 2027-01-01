@@ -325,6 +325,21 @@ describe('auth store', () => {
     await expect(store.setPolicy('off')).rejects.toMatchObject({ status: 401 })
   })
 
+  it('setPolicy turns protection off without a session on a device without a password', async () => {
+    getAuthStatus
+      .mockResolvedValueOnce({ protection: 'unset', has_password: false, authenticated: false })
+      .mockResolvedValue({ protection: 'off', has_password: false, authenticated: false })
+    getCsrf.mockRejectedValue(new AuthApiError(401, 'no session'))
+    setPolicy.mockResolvedValue(undefined)
+    const store = useAuthStore()
+
+    await store.setPolicy('off')
+
+    expect(setPolicy).toHaveBeenCalledWith('off')
+    expect(getCsrf).not.toHaveBeenCalled()
+    expect(store.status?.protection).toBe('off')
+  })
+
   it('setPolicy sends the cached csrf and refreshes status', async () => {
     login.mockResolvedValue({ csrf: 'tok-4' })
     setPolicy.mockResolvedValue(undefined)
